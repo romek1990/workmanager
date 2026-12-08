@@ -21,13 +21,15 @@ const baseAdminNav = [
   { to: '/messages', label: 'הודעות', icon: MessageCircle },
   { to: '/qr-codes', label: 'QR ומיקום', icon: QrCode },
   { to: '/invoices', label: 'חשבוניות', icon: Receipt },
+  { to: '/invoices-email', label: 'חשבוניות מהמייל', icon: Mail },
   { to: '/payslips', label: 'תלושי שכר', icon: Wallet },
 ]
 
 const superAdminNav = [
-  ...baseAdminNav.filter(i => i.to !== '/invoices' && i.to !== '/payslips'),
+  ...baseAdminNav.filter(i => i.to !== '/invoices' && i.to !== '/invoices-email' && i.to !== '/payslips'),
   { to: '/managers', label: 'מנהלים', icon: UserCog },
   { to: '/invoices', label: 'חשבוניות', icon: Receipt },
+  { to: '/invoices-email', label: 'חשבוניות מהמייל', icon: Mail },
   { to: '/payslips', label: 'תלושי שכר', icon: Wallet },
   { to: '/activity-logs', label: 'לוג פעילות', icon: Shield },
 ]
@@ -44,7 +46,7 @@ export default function Sidebar() {
   const { currentUser, isSuperAdmin, isHourlyManager, can, logout } = useApp()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
-  const adminNav = isSuperAdmin ? superAdminNav : baseAdminNav.filter(i => (i.to !== '/reports' || can('reports')) && (i.to !== '/invoices' || can('invoices')) && (i.to !== '/payslips' || can('payslips')) && (i.to !== '/advances' || can('advances') || can('reports')))
+  const adminNav = isSuperAdmin ? superAdminNav : baseAdminNav.filter(i => (i.to !== '/reports' || can('reports')) && (!i.to.startsWith('/invoices') || can('invoices')) && (i.to !== '/payslips' || can('payslips')) && (i.to !== '/advances' || can('advances') || can('reports')))
   const nav = currentUser?.role === 'admin'
     ? (isHourlyManager
         ? [adminNav[0], { to: '/my-home', label: 'השעון שלי', icon: Timer, end: true }, { to: '/my-shifts', label: 'המשמרות שלי', icon: CalendarClock }, ...adminNav.slice(1)]

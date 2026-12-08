@@ -91,7 +91,8 @@ function AppRoutes() {
           <Route path="/reports" element={<ProtectedRoute requiredRole="admin"><Reports /></ProtectedRoute>} />
           <Route path="/messages" element={<ProtectedRoute requiredRole="admin"><WhatsApp /></ProtectedRoute>} />
           <Route path="/whatsapp" element={<Navigate to="/messages" replace />} />
-          <Route path="/invoices" element={<ProtectedRoute requiredRole="admin"><Invoices /></ProtectedRoute>} />
+          <Route path="/invoices" element={<ProtectedRoute requiredRole="admin"><Invoices key="upload" source="upload" /></ProtectedRoute>} />
+          <Route path="/invoices-email" element={<ProtectedRoute requiredRole="admin"><Invoices key="email" source="email" /></ProtectedRoute>} />
           <Route path="/payslips" element={<ProtectedRoute requiredRole="admin"><Payslips /></ProtectedRoute>} />
           <Route path="/my-payslips" element={<ProtectedRoute><MyPayslips /></ProtectedRoute>} />
           <Route path="/managers" element={<ProtectedRoute requiredRole="admin"><Managers /></ProtectedRoute>} />

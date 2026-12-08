@@ -91,10 +91,13 @@ function TypeBadge({ type }) {
   return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${t.badge}`}><Icon size={11} />{t.label}</span>
 }
 
-export default function Invoices() {
+// source: 'upload' = documents scanned / uploaded in the system, 'email' = received from Gmail
+export default function Invoices({ source = 'upload' }) {
   const { can, currentUser, logActivity } = useApp()
   const allowed = can('invoices')
-  const [rows, setRows] = useState([])
+  const fromEmail = source === 'email'
+  const [allRows, setRows] = useState([])
+  const rows = useMemo(() => allRows.filter(r => (r.source || 'upload') === source), [allRows, source])
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(0)
   const [openMonths, setOpenMonths] = useState({})
@@ -232,7 +235,7 @@ export default function Invoices() {
       notes: form.notes,
       status: 'done',
     }
-    const orig = editing.duplicate_ok ? null : findOriginal(rows, { ...editing, ...patch })
+    const orig = editing.duplicate_ok ? null : findOriginal(allRows, { ...editing, ...patch })
     patch.duplicate_of = orig?.id || null
     const { data, error } = await supabase.from('invoices').update(patch).eq('id', editing.id).select().single()
     setBusy('')
@@ -278,13 +281,13 @@ export default function Invoices() {
   // canonical display name per supplier = the spelling used most often
   const supplierNames = useMemo(() => {
     const counts = {}
-    for (const r of rows) {
+    for (const r of allRows) {
       if (!r.supplier_name) continue
       const k = supplierKey(r)
       ;(counts[k] ||= {})[r.supplier_name] = (counts[k][r.supplier_name] || 0) + 1
     }
     return Object.fromEntries(Object.entries(counts).map(([k, c]) => [k, Object.entries(c).sort((a, b) => b[1] - a[1])[0][0]]))
-  }, [rows])
+  }, [allRows])
 
   const typeCounts = useMemo(() => ({
     all: rows.length,
@@ -404,7 +407,7 @@ export default function Invoices() {
   const uploadCount = useMemo(() => grouped.reduce((t, g) => t + g.invCount + g.noteCount + g.creditCount, 0), [grouped])
 
   const dupRows = useMemo(() => rows.filter(r => r.duplicate_of), [rows])
-  const dupOrig = dup ? rows.find(r => r.id === dup.duplicate_of) : null
+  const dupOrig = dup ? allRows.find(r => r.id === dup.duplicate_of) : null
 
   const knownSuppliers = useMemo(() => [...new Set(Object.values(supplierNames))].sort((a, b) => a.localeCompare(b, 'he')), [supplierNames])
   const thisMonth = localISODate().slice(0, 7)
@@ -481,11 +484,15 @@ export default function Invoices() {
 
   return (
     <div className="p-4 pb-24 md:px-10 md:py-8 md:pb-24">
-      <PageHeader icon={Receipt} title="חשבוניות ותעודות משלוח" subtitle="מצלמים מסמך בטלפון — המערכת מזהה אם זו חשבונית או תעודת משלוח, את הספק, התאריך והסכום, ומסדרת לפי חודש וספק">
-        <button className="btn btn-primary" onClick={() => camRef.current?.click()}><Camera size={15} />צלם מסמך</button>
-        <button className="btn" onClick={() => setMulti([])}><Files size={15} />מסמך מרובה דפים</button>
-        <button className="btn" onClick={() => fileRef.current?.click()}><Upload size={15} />העלה קובץ</button>
-      </PageHeader>
+      {fromEmail ? (
+        <PageHeader icon={Mail} title="חשבוניות מהמייל" subtitle="חשבוניות מס וחשבוניות מס/קבלה שהגיעו ל-Gmail של העסק ונקלטו אוטומטית (נבדק כל 10 דקות) · מסודר לפי חודש וספק" />
+      ) : (
+        <PageHeader icon={Receipt} title="חשבוניות ותעודות משלוח" subtitle="מצלמים מסמך בטלפון — המערכת מזהה אם זו חשבונית או תעודת משלוח, את הספק, התאריך והסכום, ומסדרת לפי חודש וספק">
+          <button className="btn btn-primary" onClick={() => camRef.current?.click()}><Camera size={15} />צלם מסמך</button>
+          <button className="btn" onClick={() => setMulti([])}><Files size={15} />מסמך מרובה דפים</button>
+          <button className="btn" onClick={() => fileRef.current?.click()}><Upload size={15} />העלה קובץ</button>
+        </PageHeader>
+      )}
       <input ref={pageCamRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { addPages(e.target.files); e.target.value = '' }} />
       <input ref={pageGalRef} type="file" accept="image/*" multiple className="hidden" onChange={e => { addPages(e.target.files); e.target.value = '' }} />
       <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { handleFiles(e.target.files); e.target.value = '' }} />
@@ -557,7 +564,7 @@ export default function Invoices() {
       ) : grouped.length === 0 ? (
         <div className="card p-10 text-center">
           <Receipt size={32} className="mx-auto mb-3 text-gray-300" />
-          <p className="text-sm" style={{ color: 'var(--text-dim)' }}>{rows.length ? 'אין מסמכים שתואמים לסינון.' : 'עוד אין מסמכים. לחץ "צלם מסמך" כדי להתחיל.'}</p>
+          <p className="text-sm" style={{ color: 'var(--text-dim)' }}>{rows.length ? 'אין מסמכים שתואמים לסינון.' : fromEmail ? 'עוד לא התקבלו חשבוניות מהמייל. חשבונית מס שתגיע ל-Gmail של העסק תופיע כאן תוך כ-10 דקות.' : 'עוד אין מסמכים. לחץ "צלם מסמך" כדי להתחיל.'}</p>
         </div>
       ) : (
         <div className="space-y-4">
