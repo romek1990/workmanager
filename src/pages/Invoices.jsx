@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Receipt, Camera, Upload, ChevronDown, ExternalLink, Pencil, Trash2, RefreshCw, Loader2, AlertTriangle, Search, Eye, X, FileText, Truck, Files, Plus, ArrowUp, ArrowDown, ImagePlus, Undo2, Copy, CalendarDays, Info, Download, CheckSquare, Square } from 'lucide-react'
+import { Receipt, Camera, Upload, ChevronDown, ExternalLink, Pencil, Trash2, RefreshCw, Loader2, AlertTriangle, Search, Eye, X, FileText, Truck, Files, Plus, ArrowUp, ArrowDown, ImagePlus, Undo2, Copy, CalendarDays, Info, Download, CheckSquare, Square, Mail, ShieldAlert } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { supabase } from '../lib/supabase'
 import { fetchAll } from '../lib/fetchAll'
@@ -207,7 +207,7 @@ export default function Invoices() {
   function openEdit(r) {
     setForm({
       doc_type: typeOf(r), supplier_name: r.supplier_name || '', supplier_tax_id: r.supplier_tax_id || '', invoice_date: r.invoice_date || '',
-      total_amount: r.total_amount ?? '', invoice_number: r.invoice_number || '', notes: r.notes || '',
+      total_amount: r.total_amount ?? '', invoice_number: r.invoice_number || '', notes: r.notes || '', allocation_number: r.allocation_number || '',
     })
     setEditing(r)
   }
@@ -228,6 +228,7 @@ export default function Invoices() {
       month: (form.invoice_date || editing.month || localISODate()).slice(0, 7),
       total_amount: form.total_amount === '' ? null : Number(form.total_amount),
       invoice_number: form.invoice_number.trim() || null,
+      allocation_number: digits(form.allocation_number) || null,
       notes: form.notes,
       status: 'done',
     }
@@ -419,6 +420,10 @@ export default function Invoices() {
     )
   }
 
+  // from 1.6.2026: tax invoices above ₪5,000 before VAT need a Tax Authority allocation number to deduct input VAT
+  const needsAllocation = r => typeOf(r) === 'invoice' && !r.allocation_number && Number(r.total_amount) / 1.18 > 5000 &&
+    (r.invoice_date || '') >= '2026-06-01' && r.ocr_raw?.doc_kind !== 'receipt'
+
   const docRow = r => (
     <div key={r.id} className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 text-sm ${r.duplicate_of ? 'bg-red-50' : selected.has(r.id) ? 'bg-brand-500/[0.07]' : ''}`}>
       <input type="checkbox" className="w-4 h-4 accent-emerald-600 shrink-0 cursor-pointer" title="סימון להורדה"
@@ -426,10 +431,17 @@ export default function Invoices() {
       <button className="flex flex-1 min-w-[180px] items-center gap-3 text-right" onClick={() => view(r)} title="לחץ לצפייה במסמך">
         <span className="tabular-nums w-[84px] shrink-0">{r.invoice_date ? fmtDate(r.invoice_date) : '—'}</span>
         <span className="text-xs flex-1" style={{ color: 'var(--text-dim)' }}>
-          {r.invoice_number ? `מס׳ ${r.invoice_number}` : ''}{r.notes ? ` · ${r.notes}` : ''}{r.uploaded_by_name ? ` · הועלה ע״י ${r.uploaded_by_name}` : ''}
+          {r.invoice_number ? `מס׳ ${r.invoice_number}` : ''}{r.allocation_number ? ` · הקצאה ${r.allocation_number}` : ''}{r.notes ? ` · ${r.notes}` : ''}{r.source === 'email' ? ` · התקבל במייל${r.email_from ? ` מ-${r.email_from}` : ''}` : r.uploaded_by_name ? ` · הועלה ע״י ${r.uploaded_by_name}` : ''}
           {uploadRange && r.created_at ? ` · הועלה ${fmtDate(uploadDay(r))} ${fmtTime(r.created_at)}` : ''}
         </span>
         {r.status === 'processing' && <span className="text-xs text-brand-700 inline-flex items-center gap-1"><Loader2 size={12} className="animate-spin" />סורק...</span>}
+        {r.source === 'email' && <span className="text-xs text-sky-700 inline-flex items-center gap-1" title={r.email_subject || ''}><Mail size={12} />מייל</span>}
+        {needsAllocation(r) && (
+          <span className="text-xs font-semibold text-white bg-amber-600 rounded-full px-2 py-0.5 inline-flex items-center gap-1"
+            title="חשבונית מעל 5,000 ₪ לפני מע״מ בלי מספר הקצאה — לא ניתן לקזז מע״מ. בקש מהספק מספר הקצאה או הזן אותו בעריכה">
+            <ShieldAlert size={11} />חסר מספר הקצאה
+          </span>
+        )}
         {r.duplicate_of && (
           <span role="button" onClick={e => { e.stopPropagation(); setDup(r) }}
             className="text-xs font-semibold text-white bg-red-600 rounded-full px-2 py-0.5 inline-flex items-center gap-1"><Copy size={11} />כפול — לא נספר</span>
@@ -691,6 +703,10 @@ export default function Invoices() {
           <div>
             <label className="form-label">מספר מסמך</label>
             <input className="form-control" dir="ltr" value={form.invoice_number || ''} onChange={e => setForm(f => ({ ...f, invoice_number: e.target.value }))} />
+          </div>
+          <div>
+            <label className="form-label">מספר הקצאה</label>
+            <input className="form-control" dir="ltr" inputMode="numeric" value={form.allocation_number || ''} onChange={e => setForm(f => ({ ...f, allocation_number: e.target.value }))} />
           </div>
           <div>
             <label className="form-label">הערה</label>

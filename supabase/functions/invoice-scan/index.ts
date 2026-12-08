@@ -9,6 +9,9 @@
 // POST { action: "rescan_own" } — cron secret only: re-scans documents where our own store was saved as the supplier
 // POST { action: "rescan_failed", limit? } — cron secret only: re-scans documents whose scan failed on an AI/system
 //                                           error (e.g. API credit ran out); "supplier not found" ones are left alone
+// POST { action: "email_intake", messageId, from, subject, attachments:[{name,mimeType,data(base64)}] }
+//      — header x-intake-secret (Vault invoice_intake_secret). Sent by the Gmail Apps Script: each attachment is
+//        stored and scanned; only tax invoices / tax invoice-receipts are kept, everything else is discarded.
 //
 // The system belongs to פלורנטין מרקט — it is always the CUSTOMER on these documents, never the supplier.
 
@@ -23,7 +26,7 @@ const MODELS = ["claude-sonnet-5", "claude-sonnet-4-5"];
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret, x-intake-secret",
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -87,7 +90,11 @@ async function scanInvoice(admin: any, inv: any) {
   const prompt =
     `This is a scanned supplier document (Israel, usually Hebrew) received by our store "${OWN_NAME}" (ח.פ ${OWN_TAX_IDS[0]}). ` +
     `Our store is ALWAYS the customer/recipient (לכבוד / לקוח / שם הלקוח / נמען). Extract and answer ONLY with JSON:\n` +
-    `{"doc_type": "invoice"|"delivery_note"|"credit_note", "supplier_name": string|null, "invoice_date": "YYYY-MM-DD"|null, "total_amount": number|null, "invoice_number": string|null, "supplier_tax_id": string|null}\n` +
+    `{"doc_type": "invoice"|"delivery_note"|"credit_note", "doc_kind": "tax_invoice"|"tax_invoice_receipt"|"receipt"|"credit_note"|"delivery_note"|"quote"|"other", "supplier_name": string|null, "invoice_date": "YYYY-MM-DD"|null, "total_amount": number|null, "invoice_number": string|null, "supplier_tax_id": string|null, "allocation_number": string|null}\n` +
+    `- doc_kind: the exact document title — "tax_invoice" (חשבונית מס), "tax_invoice_receipt" (חשבונית מס/קבלה, חשבונית מס קבלה), ` +
+    `"receipt" (קבלה only, no tax invoice), "credit_note" (חשבונית זיכוי / תעודת זיכוי), "delivery_note" (תעודת משלוח), ` +
+    `"quote" (הצעת מחיר, חשבון עסקה, דרישת תשלום, הזמנה, proforma), "other" (anything that is not a supplier document).\n` +
+    `- allocation_number: the Israel Tax Authority allocation number (מספר הקצאה / מס' הקצאה / מספר אישור הקצאה), digits only, null if none is printed.\n` +
     `- doc_type: "delivery_note" if the document is a delivery note (תעודת משלוח / ת. משלוח / תעודת אספקה). ` +
     `"credit_note" for a credit / return document (חשבונית זיכוי, תעודת זיכוי, זיכוי, תעודת החזרה, החזרת סחורה, חזרות). ` +
     `"invoice" for a tax invoice, tax invoice/receipt or receipt (חשבונית מס, חשבונית מס/קבלה, קבלה, חשבונית עסקה).\n` +
@@ -141,6 +148,7 @@ async function scanInvoice(admin: any, inv: any) {
     total_amount: typeof out.total_amount === "number" ? Math.abs(out.total_amount) : inv.total_amount,
     invoice_number: out.invoice_number ? String(out.invoice_number).slice(0, 60) : inv.invoice_number,
     supplier_tax_id: taxId || (keepOld ? inv.supplier_tax_id : null),
+    allocation_number: digits(out.allocation_number).slice(0, 20) || inv.allocation_number || null,
     ocr_raw: out,
   };
 
@@ -200,6 +208,13 @@ serve(async (req) => {
     for (const r of rows || []) {
       try {
         const s = await scanInvoice(admin, r);
+        if (r.source === "email" && !["tax_invoice", "tax_invoice_receipt"].includes(s?.ocr_raw?.doc_kind)) {
+          // came from the mailbox but is not a tax invoice — discard, like email_intake does
+          await admin.from("invoices").delete().eq("id", r.id);
+          await admin.storage.from("invoices").remove([r.file_path]);
+          results.push({ id: r.id, skipped: `not a tax invoice (${s?.ocr_raw?.doc_kind || "unknown"})` });
+          continue;
+        }
         results.push({ id: r.id, supplier: s.supplier_name, status: s.status });
       } catch (e) {
         await admin.from("invoices").update({ scan_error: String(e).slice(0, 300) }).eq("id", r.id);
@@ -207,6 +222,61 @@ serve(async (req) => {
       }
     }
     return json({ ok: true, count: (rows || []).length, results });
+  }
+
+  // documents forwarded by the Gmail Apps Script (secret header). Keeps only tax invoices / tax invoice-receipts.
+  if (body.action === "email_intake") {
+    const secret = req.headers.get("x-intake-secret");
+    const { data: ok } = secret ? await admin.rpc("check_intake_secret", { p_secret: secret }) : { data: false };
+    if (ok !== true) return json({ error: "Unauthorized" }, 401);
+    if (!ANTHROPIC_KEY) return json({ error: "AI not configured" }, 503);
+    const KEEP = ["tax_invoice", "tax_invoice_receipt"];
+    const messageId = String(body.messageId || "").slice(0, 200);
+    const from = String(body.from || "").slice(0, 200);
+    const subject = String(body.subject || "").slice(0, 300);
+    if (!messageId) return json({ error: "messageId required" }, 400);
+    const results: unknown[] = [];
+    for (const att of (Array.isArray(body.attachments) ? body.attachments : []).slice(0, 10)) {
+      const name = String(att?.name || "file").slice(0, 150);
+      let mime = String(att?.mimeType || "").toLowerCase();
+      if (!mime && /\.pdf$/i.test(name)) mime = "application/pdf";
+      if (mime !== "application/pdf" && !mime.startsWith("image/")) { results.push({ name, skipped: "not a document" }); continue; }
+      let bytes: Uint8Array;
+      try { bytes = Uint8Array.from(atob(String(att.data || "")), (c) => c.charCodeAt(0)); } catch { results.push({ name, skipped: "bad data" }); continue; }
+      if (bytes.length > 12 * 1024 * 1024) { results.push({ name, skipped: "too large" }); continue; }
+      if (mime.startsWith("image/") && bytes.length < 25 * 1024) { results.push({ name, skipped: "small image (logo/signature)" }); continue; }
+      const { data: seen } = await admin.from("invoices").select("id").eq("email_message_id", messageId).eq("file_name", name).maybeSingle();
+      if (seen) { results.push({ name, skipped: "already received" }); continue; }
+
+      const ext = mime === "application/pdf" ? "pdf" : (mime.split("/")[1] || "jpg").replace("jpeg", "jpg");
+      const now = new Date();
+      const path = `email/${now.toISOString().slice(0, 7)}/${crypto.randomUUID()}.${ext}`;
+      const { error: upErr } = await admin.storage.from("invoices").upload(path, bytes, { contentType: mime });
+      if (upErr) { results.push({ name, error: "upload failed" }); continue; }
+      const { data: inv, error: insErr } = await admin.from("invoices").insert({
+        file_path: path, file_name: name, mime_type: mime, status: "processing", source: "email",
+        email_from: from, email_subject: subject, email_message_id: messageId,
+        uploaded_by_name: "מייל", month: now.toISOString().slice(0, 7),
+      }).select().single();
+      if (insErr || !inv) { await admin.storage.from("invoices").remove([path]); results.push({ name, error: "insert failed" }); continue; }
+      try {
+        const saved = await scanInvoice(admin, inv);
+        const kind = saved?.ocr_raw?.doc_kind;
+        if (!KEEP.includes(kind)) {
+          // not a tax invoice — discard the row and the file
+          await admin.from("invoices").delete().eq("id", inv.id);
+          await admin.storage.from("invoices").remove([path]);
+          results.push({ name, skipped: `not a tax invoice (${kind || "unknown"})` });
+        } else {
+          results.push({ name, id: inv.id, kept: kind, supplier: saved.supplier_name, total: saved.total_amount });
+        }
+      } catch (e) {
+        // keep it (marked failed) so nothing is lost — e.g. AI credit ran out; rescan_failed picks it up later
+        await admin.from("invoices").update({ status: "failed", scan_error: String(e).slice(0, 300) }).eq("id", inv.id);
+        results.push({ name, id: inv.id, error: String(e).slice(0, 200) });
+      }
+    }
+    return json({ ok: true, results });
   }
 
   let invoiceId: string | null = null;
