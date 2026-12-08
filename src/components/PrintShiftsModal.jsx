@@ -11,7 +11,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const dayName = iso => { const [y, m, d] = iso.split('-').map(Number); return DAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] }
 
 // Pick one / several / all employees and print every approved shift of theirs in the chosen period.
-export default function PrintShiftsModal({ open, onClose, employees, shifts, bonuses, from, to, isManager }) {
+export default function PrintShiftsModal({ open, onClose, employees, shifts, bonuses, from, to, isManager, onPrint }) {
   const { advances = [] } = useApp()
   const [selected, setSelected] = useState(() => new Set())
   const [search, setSearch] = useState('')
@@ -33,6 +33,8 @@ export default function PrintShiftsModal({ open, onClose, employees, shifts, bon
   const toggleAll = () => setSelected(allOn ? new Set() : new Set(withShifts.map(p => p.emp.id)))
 
   function print() {
+    // same layout as the per-employee report ("דוח עובד") when the page provides it
+    if (onPrint) { if (selected.size) onPrint(new Set(selected)); return }
     const chosen = people.filter(p => selected.has(p.emp.id))
     if (!chosen.length) return
     const rules = getPayRules()

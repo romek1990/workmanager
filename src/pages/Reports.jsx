@@ -225,28 +225,13 @@ function exportPDF() {
   win.document.close()
 }
 
-function exportEmployeePDF(row) {
-  const win = window.open('', '_blank')
-  win.document.write(`
-    <html dir="rtl">
-    <head>
-      <meta charset="UTF-8">
-      <title>דוח עובד - ${row.emp.full_name}</title>
-      <style>
-        body { font-family: Arial, sans-serif; padding: 30px; direction: rtl; }
-        h1 { color: #1e40af; font-size: 20px; margin-bottom: 5px; }
-        p { color: #6b7280; font-size: 13px; margin: 3px 0; }
-        table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 13px; }
-        th { background: #2563eb; color: white; padding: 8px 12px; text-align: right; }
-        td { padding: 7px 12px; border-bottom: 1px solid #e5e7eb; text-align: right; }
-        tr:nth-child(even) { background: #f5f7ff; }
-        .totals { margin-top: 25px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; }
-        .totals p { font-size: 14px; margin: 6px 0; color: #374151; }
-        .totals .grand { font-size: 18px; font-weight: bold; color: #1e40af; margin-top: 10px; }
-        @media print { button { display: none; } }
-      </style>
-    </head>
-    <body>
+// employee report — one employee per page. Used by the PDF button on a row and by "הדפסת משמרות" (several employees)
+function exportEmployeePDF(row) { exportEmployeesPDF([row]) }
+
+function exportEmployeesPDF(list) {
+  if (!list.length) return
+  const section = row => `
+    <section>
       <h1>📋 דוח עובד — ${row.emp.full_name}${isManager(row.emp.id) ? ' (מנהל)' : ''}</h1>
       <p>תקופה: ${fmtDate(from)} — ${fmtDate(to)}</p>
       <p>סוג העסקה: ${row.emp.employee_type === 'hourly' ? 'שעתי' : 'גלובלי'}</p>
@@ -264,7 +249,7 @@ function exportEmployeePDF(row) {
           </tr>
         </thead>
         <tbody>
-          ${row.shifts.map(s => `
+          ${row.shifts.slice().sort((x, y) => y.date.localeCompare(x.date)).map(s => `
             <tr>
               <td>${fmtDate(s.date)}</td>
               <td>${SHIFT_TYPE_HE[s.shift_type] || s.shift_type}</td>
@@ -287,7 +272,34 @@ function exportEmployeePDF(row) {
         ${methodFor(row.emp.id) ? `<p>אופן תשלום: <strong>${PAY_METHODS[methodFor(row.emp.id)]}</strong></p>` : ''}
         <p class="grand">💰 נטו לתשלום: ${fmtMoney(row.net ?? row.total)}</p>
       </div>
-
+    </section>`
+  const win = window.open('', '_blank')
+  if (!win) { alert('הדפדפן חסם חלון קופץ — אפשר חלונות קופצים לאתר ונסה שוב'); return }
+  win.document.write(`
+    <html dir="rtl">
+    <head>
+      <meta charset="UTF-8">
+      <title>${list.length === 1 ? `דוח עובד - ${list[0].emp.full_name}` : `דוחות עובדים (${list.length}) ${fmtDate(from)} — ${fmtDate(to)}`}</title>
+      <style>
+        body { font-family: Arial, sans-serif; padding: 30px; direction: rtl; }
+        section { page-break-after: always; }
+        section:last-child { page-break-after: auto; }
+        h1 { color: #1e40af; font-size: 20px; margin-bottom: 5px; }
+        p { color: #6b7280; font-size: 13px; margin: 3px 0; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 13px; }
+        thead { display: table-header-group; }
+        tr { page-break-inside: avoid; }
+        th { background: #2563eb; color: white; padding: 8px 12px; text-align: right; }
+        td { padding: 7px 12px; border-bottom: 1px solid #e5e7eb; text-align: right; }
+        tr:nth-child(even) { background: #f5f7ff; }
+        .totals { margin-top: 25px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; page-break-inside: avoid; }
+        .totals p { font-size: 14px; margin: 6px 0; color: #374151; }
+        .totals .grand { font-size: 18px; font-weight: bold; color: #1e40af; margin-top: 10px; }
+        @media print { button { display: none; } }
+      </style>
+    </head>
+    <body>
+      ${list.map(section).join('')}
       <script>window.onload = () => window.print()</script>
     </body>
     </html>
@@ -311,7 +323,8 @@ function exportEmployeePDF(row) {
         <button className="btn btn-primary" onClick={exportPDF}><FileText size={15} /> PDF כללי</button>
       </PageHeader>
       <PrintShiftsModal open={printOpen} onClose={() => setPrintOpen(false)}
-        employees={employees} shifts={shifts} bonuses={bonuses} from={from} to={to} isManager={isManager} />
+        employees={employees} shifts={shifts} bonuses={bonuses} from={from} to={to} isManager={isManager}
+        onPrint={ids => exportEmployeesPDF(rows.filter(r => ids.has(r.emp.id)))} />
       <PayRulesCard />
 
       {/* Period picker */}
