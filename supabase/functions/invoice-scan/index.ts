@@ -267,6 +267,11 @@ serve(async (req) => {
           await admin.from("invoices").delete().eq("id", inv.id);
           await admin.storage.from("invoices").remove([path]);
           results.push({ name, skipped: `not a tax invoice (${kind || "unknown"})` });
+        } else if (saved?.duplicate_of) {
+          // the same document is already in the system (photographed / received earlier) — don't keep a second copy
+          await admin.from("invoices").delete().eq("id", inv.id);
+          await admin.storage.from("invoices").remove([path]);
+          results.push({ name, skipped: "already in the system (duplicate)", of: saved.duplicate_of });
         } else {
           results.push({ name, id: inv.id, kept: kind, supplier: saved.supplier_name, total: saved.total_amount });
         }
