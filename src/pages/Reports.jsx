@@ -268,7 +268,7 @@ function exportEmployeesPDF(list) {
         <p>בונוסים: <strong>${fmtMoney(row.bonus)}</strong></p>
         <p>סה"כ ברוטו: <strong>${fmtMoney(row.total)}</strong></p>
         <p>מיסים: <strong>${fmtMoney(row.taxes || 0)}</strong></p>
-        ${row.advances ? `<p>מפרעות: <strong>${fmtMoney(row.advances)}</strong></p>` : ''}
+        <p>מפרעות: <strong>${fmtMoney(row.advances || 0)}</strong></p>
         ${methodFor(row.emp.id) ? `<p>אופן תשלום: <strong>${PAY_METHODS[methodFor(row.emp.id)]}</strong></p>` : ''}
         <p class="grand">💰 נטו לתשלום: ${fmtMoney(row.net ?? row.total)}</p>
       </div>
