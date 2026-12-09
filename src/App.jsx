@@ -11,6 +11,7 @@ import EmployeeProfile from './pages/EmployeeProfile'
 import Shifts from './pages/Shifts'
 import Bonuses from './pages/Bonuses'
 import Advances from './pages/Advances'
+import Contacts from './pages/Contacts'
 import Reports from './pages/Reports'
 import UserHome from './pages/UserHome'
 import MyShifts from './pages/MyShifts'
@@ -87,6 +88,7 @@ function AppRoutes() {
           <Route path="/shifts" element={<ProtectedRoute requiredRole="admin"><Shifts /></ProtectedRoute>} />
           <Route path="/weekly-schedule" element={<ProtectedRoute requiredRole="admin"><WeeklySchedule /></ProtectedRoute>} />
           <Route path="/bonuses" element={<ProtectedRoute requiredRole="admin"><Bonuses /></ProtectedRoute>} />
+          <Route path="/contacts" element={<ProtectedRoute requiredRole="admin"><Contacts /></ProtectedRoute>} />
           <Route path="/advances" element={<ProtectedRoute requiredRole="admin"><Advances /></ProtectedRoute>} />
           <Route path="/reports" element={<ProtectedRoute requiredRole="admin"><Reports /></ProtectedRoute>} />
           <Route path="/messages" element={<ProtectedRoute requiredRole="admin"><WhatsApp /></ProtectedRoute>} />

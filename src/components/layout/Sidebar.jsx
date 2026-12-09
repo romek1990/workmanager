@@ -6,7 +6,7 @@ import { Avatar } from '../ui'
 import SystemLockButton from '../SystemLockButton'
 import NotificationBell from '../NotificationBell'
 import LanguagePicker from '../LanguagePicker'
-import { LayoutDashboard, Users, CalendarClock, Gift, BarChart2, Mail, Home, LogOut, CalendarDays, Menu, X, Shield, FileText, CalendarRange, MessageCircle, UserCog, QrCode, Timer, Receipt, HandCoins, Wallet } from 'lucide-react'
+import { LayoutDashboard, Users, CalendarClock, Gift, BarChart2, Mail, Home, LogOut, CalendarDays, Menu, X, Shield, FileText, CalendarRange, MessageCircle, UserCog, QrCode, Timer, Receipt, HandCoins, Wallet, Contact } from 'lucide-react'
 import { t } from '../../i18n'
 
 const baseAdminNav = [
@@ -19,6 +19,7 @@ const baseAdminNav = [
   { to: '/advances', label: 'מפרעות', icon: HandCoins },
   { to: '/reports', label: 'דוחות', icon: BarChart2 },
   { to: '/messages', label: 'הודעות', icon: MessageCircle },
+  { to: '/contacts', label: 'אנשי קשר', icon: Contact },
   { to: '/qr-codes', label: 'QR ומיקום', icon: QrCode },
   { to: '/invoices', label: 'חשבוניות', icon: Receipt },
   { to: '/invoices-email', label: 'חשבוניות מהמייל', icon: Mail },
