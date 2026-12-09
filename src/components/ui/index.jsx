@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { X, Check } from 'lucide-react'
 import { SHIFT_TYPE_LABELS, STATUS_LABELS } from '../../data/mockData'
@@ -19,15 +19,49 @@ export function StatusBadge({ status, shift = false }) {
 }
 
 // ── Avatar ─────────────────────────────────────────────────────────────
-export function Avatar({ name, size = 'md' }) {
-  const sizes = { sm: 'w-7 h-7 text-xs', md: 'w-9 h-9 text-sm', lg: 'w-14 h-14 text-xl' }
+// Staff photos: AppContext publishes { byId, byName } of signed photo URLs; every <Avatar> shows the photo
+// when there is one (looked up by id, else by name) and the initials otherwise.
+let avatarDir = { byId: {}, byName: {} }
+const avatarSubs = new Set()
+export function setAvatarDirectory(dir) { avatarDir = dir; avatarSubs.forEach(f => f()) }
+const subscribeAvatars = f => { avatarSubs.add(f); return () => avatarSubs.delete(f) }
+export function avatarUrlFor(id, name) {
+  return (id && avatarDir.byId[id]) || (name && avatarDir.byName[String(name).trim()]) || null
+}
+
+export function Avatar({ name, id, src, size = 'md', onClick, onZoom, className = '' }) {
+  const dir = useSyncExternalStore(subscribeAvatars, () => avatarDir)
+  const url = src || (id && dir.byId[id]) || (name && dir.byName[String(name).trim()]) || null
+  const [broken, setBroken] = useState(false)
+  const sizes = { sm: 'w-7 h-7 text-xs', md: 'w-9 h-9 text-sm', lg: 'w-14 h-14 text-xl', xl: 'w-24 h-24 text-3xl' }
+  // onZoom(url): called when a real photo is clicked (e.g. to open it large)
+  const zoom = url && !broken && onZoom ? () => onZoom(url) : onClick
+  const clickable = zoom ? 'cursor-zoom-in hover:ring-2 hover:ring-brand-400' : ''
+  if (url && !broken) {
+    return <img src={url} alt={name || ''} onError={() => setBroken(true)} onClick={zoom}
+      className={`${sizes[size]} rounded-full object-cover flex-shrink-0 shadow-sm bg-gray-100 ${clickable} ${className}`} />
+  }
   return (
     <div
-      className={`${sizes[size]} rounded-full text-white font-bold flex items-center justify-center flex-shrink-0 shadow-sm`}
+      onClick={onClick}
+      className={`${sizes[size]} rounded-full text-white font-bold flex items-center justify-center flex-shrink-0 shadow-sm ${className}`}
       style={{ background: 'linear-gradient(135deg, var(--emerald), var(--lime))' }}
     >
       {getInitials(name)}
     </div>
+  )
+}
+
+// full-size photo viewer (click outside / ✕ to close)
+export function PhotoLightbox({ url, name, onClose }) {
+  if (!url) return null
+  return createPortal(
+    <div className="fixed inset-0 z-[60] bg-black/80 flex flex-col items-center justify-center p-4" onClick={onClose}>
+      <button className="absolute top-4 left-4 text-white/80 hover:text-white p-2" onClick={onClose} aria-label="סגור"><X size={26} /></button>
+      <img src={url} alt={name || ''} className="max-w-[92vw] max-h-[80vh] rounded-2xl shadow-2xl object-contain" onClick={e => e.stopPropagation()} />
+      {name && <p className="text-white font-semibold mt-3 text-lg">{name}</p>}
+    </div>,
+    document.body,
   )
 }
 

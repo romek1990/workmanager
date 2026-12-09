@@ -3,6 +3,18 @@ import { supabase } from '../lib/supabase'
 import { fetchAll } from '../lib/fetchAll'
 import { shiftOverlapMessage, setPayRules } from '../utils/helpers'
 import { t, setLang, storedLang } from '../i18n'
+import { setAvatarDirectory } from '../components/ui'
+
+// shrink a photo to a square-ish JPEG (max side `max` px) before upload
+async function resizeImage(file, max) {
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file) })
+  const k = Math.min(1, max / Math.max(img.width, img.height))
+  const c = document.createElement('canvas')
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+  URL.revokeObjectURL(img.src)
+  return await new Promise(res => c.toBlob(res, 'image/jpeg', 0.85))
+}
 
 const AppContext = createContext(null)
 
@@ -399,6 +411,50 @@ export function AppProvider({ children }) {
       setEmployees(prev => [...prev, result.profile])
       await logActivity(currentUser?.id, currentUser?.name, currentUser?.email, 'הוספת עובד', `הוסיף עובד חדש: ${emp.full_name} (${emp.email})`)
     }
+    return result
+  }
+
+  // ── staff photos ──
+  // signed URLs for every known avatar_path, published to <Avatar> (by id and by name)
+  useEffect(() => {
+    const people = [...employees, ...managers, ...(currentUser ? [currentUser] : [])]
+    const withPhoto = people.filter(p => p.avatar_path)
+    if (!withPhoto.length) { setAvatarDirectory({ byId: {}, byName: {} }); return }
+    let cancelled = false
+    ;(async () => {
+      const paths = [...new Set(withPhoto.map(p => p.avatar_path))]
+      const { data } = await supabase.storage.from('avatars').createSignedUrls(paths, 60 * 60 * 12)
+      if (cancelled || !data) return
+      const urlOf = Object.fromEntries(data.filter(d => d.signedUrl).map(d => [d.path, d.signedUrl]))
+      const byId = {}, byName = {}
+      for (const p of withPhoto) {
+        const u = urlOf[p.avatar_path]
+        if (!u) continue
+        byId[p.id] = u
+        if (p.full_name) byName[String(p.full_name).trim()] = u
+      }
+      setAvatarDirectory({ byId, byName })
+    })()
+    return () => { cancelled = true }
+  }, [employees, managers, currentUser])
+
+  // resize to max 1200px JPEG (sharp enough to view full-screen), upload, and save on the profile (file = null removes the photo)
+  async function setAvatar(personId, file) {
+    const person = [...employees, ...managers, ...(currentUser ? [currentUser] : [])].find(p => p.id === personId)
+    let path = null
+    if (file) {
+      const blob = await resizeImage(file, 1200)
+      path = `${personId}/${Date.now()}.jpg`
+      const { error: upErr } = await supabase.storage.from('avatars').upload(path, blob, { contentType: 'image/jpeg', upsert: true })
+      if (upErr) throw new Error(upErr.message?.includes('row-level') ? 'אין לך הרשאה לשנות תמונה' : 'העלאת התמונה נכשלה')
+    }
+    const { data, error } = await supabase.from('profiles').update({ avatar_path: path }).eq('id', personId).select().single()
+    if (error) throw new Error('שמירת התמונה נכשלה')
+    if (person?.avatar_path && person.avatar_path !== path) supabase.storage.from('avatars').remove([person.avatar_path])
+    setEmployees(prev => prev.map(e => e.id === personId ? { ...e, ...data } : e))
+    setManagers(prev => prev.map(m => m.id === personId ? { ...m, ...data } : m))
+    if (currentUser?.id === personId) setCurrentUser(u => ({ ...u, ...data }))
+    await logActivity(currentUser?.id, currentUser?.name, currentUser?.email, file ? 'עדכון תמונה' : 'הסרת תמונה', `${file ? 'עדכן' : 'הסיר'} תמונה של ${data.full_name}`)
   }
 
   async function updateEmployee(id, patch) {
@@ -617,6 +673,7 @@ export function AppProvider({ children }) {
 
   return (
     <AppContext.Provider value={{
+      setAvatar,
       employees, shifts, bonuses, weeklySchedule, dayNotes,
       notifications, unreadCount, scheduleVersion,
       currentUser, currentRole, currentUserEmail,

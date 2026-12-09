@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { Contact, Search, Phone, MessageCircle, Mail, Download, UserRound } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { PageHeader, Avatar } from '../components/ui'
+import { PageHeader, Avatar, PhotoLightbox } from '../components/ui'
 
 const digits = s => String(s || '').replace(/\D/g, '')
 const waLink = phone => {
@@ -19,6 +19,7 @@ export default function Contacts() {
   const [search, setSearch] = useState('')
   const [kind, setKind] = useState('all') // all | employees | managers
   const [showInactive, setShowInactive] = useState(false)
+  const [viewing, setViewing] = useState(null) // { url, name }
 
   const people = useMemo(() => {
     const map = new Map()
@@ -62,6 +63,7 @@ export default function Contacts() {
 
   return (
     <div className="p-4 md:px-10 md:py-8">
+      <PhotoLightbox url={viewing?.url} name={viewing?.name} onClose={() => setViewing(null)} />
       <PageHeader icon={Contact} title="אנשי קשר" subtitle="כל העובדים והמנהלים במערכת — לחיצה על הטלפון מחייגת, על הוואטסאפ פותחת שיחה">
         <button className="btn" onClick={exportCsv} disabled={!list.length}><Download size={15} />ייצוא לאקסל</button>
       </PageHeader>
@@ -89,7 +91,7 @@ export default function Contacts() {
             return (
               <div key={p.id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 ${p.status === 'inactive' ? 'opacity-55' : ''}`}>
                 <div className="flex items-center gap-3 min-w-[200px] flex-1">
-                  <Avatar name={p.full_name} />
+                  <Avatar id={p.id} name={p.full_name} size="lg" onZoom={url => setViewing({ url, name: p.full_name })} />
                   <div className="min-w-0">
                     <p className="font-semibold text-sm flex items-center gap-1.5 flex-wrap">
                       {p.full_name}

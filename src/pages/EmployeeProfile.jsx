@@ -1,9 +1,9 @@
 import React, { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { ArrowRight, Pencil, X, Check, KeyRound } from 'lucide-react'
+import { ArrowRight, Pencil, X, Check, KeyRound, Camera, Loader2 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { supabase } from '../lib/supabase'
-import { Avatar, ShiftTypeBadge, StatusBadge, CardSection, Table, Modal, AlertModal } from '../components/ui'
+import { Avatar, ShiftTypeBadge, StatusBadge, CardSection, Table, Modal, AlertModal, PhotoLightbox } from '../components/ui'
 import { EMP_TYPE_LABELS } from '../data/mockData'
 import { calcShiftPay, fmtMoney, fmtHours, eligibleForPremium, getPayRules, fmtDateDay } from '../utils/helpers'
 import { LANGS } from '../i18n'
@@ -13,7 +13,9 @@ const RESET_PW_URL = 'https://nwetajywazzpxkdknqsf.supabase.co/functions/v1/admi
 export default function EmployeeProfile() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { employees, managers, shifts, bonuses, updateEmployee, currentUser, logActivity, can, isSuperAdmin } = useApp()
+  const { employees, managers, shifts, bonuses, updateEmployee, currentUser, logActivity, can, isSuperAdmin, setAvatar } = useApp()
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [viewPhoto, setViewPhoto] = useState(null)
 
   const mgr = managers.find(e => e.id === id)
   const emp = employees.find(e => e.id === id) || mgr
@@ -88,7 +90,29 @@ export default function EmployeeProfile() {
 
       {/* Header */}
       <div className="card p-4 md:p-6 mb-4 flex flex-wrap items-center gap-3 md:gap-5">
-        <Avatar name={emp.full_name} size="lg" />
+        <div className="flex flex-col items-center gap-1">
+          <Avatar id={emp.id} name={emp.full_name} size="xl" onZoom={setViewPhoto} />
+          {((!mgr && can('employees')) || isSuperAdmin) && (
+            <div className="flex items-center gap-2 text-xs">
+              <label className={`text-brand-700 hover:underline cursor-pointer inline-flex items-center gap-1 ${photoBusy ? 'opacity-50 pointer-events-none' : ''}`}>
+                {photoBusy ? <Loader2 size={12} className="animate-spin" /> : <Camera size={12} />}{emp.avatar_path ? 'החלף' : 'הוסף תמונה'}
+                <input type="file" accept="image/*" className="hidden" onChange={async e => {
+                  const f = e.target.files?.[0]; e.target.value = ''
+                  if (!f) return
+                  setPhotoBusy(true)
+                  try { await setAvatar(emp.id, f) } catch (err) { setAlert({ title: 'שגיאה', message: err.message }) }
+                  setPhotoBusy(false)
+                }} />
+              </label>
+              {emp.avatar_path && !photoBusy && <button className="text-red-600 hover:underline" onClick={async () => {
+                setPhotoBusy(true)
+                try { await setAvatar(emp.id, null) } catch (err) { setAlert({ title: 'שגיאה', message: err.message }) }
+                setPhotoBusy(false)
+              }}>הסר</button>}
+            </div>
+          )}
+        </div>
+        <PhotoLightbox url={viewPhoto} name={emp.full_name} onClose={() => setViewPhoto(null)} />
         <div className="flex-1 min-w-0">
           <h2 className="text-xl font-medium">{emp.full_name}</h2>
           <p className="text-sm text-gray-400 mt-1 break-words">{emp.email} · {emp.phone} · {emp.address}</p>

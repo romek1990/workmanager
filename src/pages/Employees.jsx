@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Users, ChevronLeft, PhoneOff } from 'lucide-react'
+import { Plus, Users, ChevronLeft, PhoneOff, Camera, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { Avatar, StatusBadge, Modal, AlertModal, PageHeader, StatChip, SearchInput, ReadOnlyBanner, ManagerBadge } from '../components/ui'
 import { EMP_TYPE_LABELS } from '../data/mockData'
@@ -15,7 +15,8 @@ const defaultForm = {
 }
 
 export default function Employees() {
-  const { employees: staff, managers, addEmployee, can } = useApp()
+  const { employees: staff, managers, addEmployee, setAvatar, can } = useApp()
+  const [photo, setPhoto] = useState(null) // { file, url } for the new employee
   // managers appear in the list too (all except the super admin)
   const employees = [...staff, ...managers.map(m => ({ ...m, isManager: true }))]
   const canEmployees = can('employees')
@@ -71,10 +72,15 @@ export default function Employees() {
 
     setAdding(true)
     try {
-      await addEmployee({ ...form, weekend_rate: form.employee_type === 'hourly' && Number(form.weekend_rate) > 0 ? Number(form.weekend_rate) : null, night_rate: form.employee_type === 'hourly' && Number(form.night_rate) > 0 ? Number(form.night_rate) : null })
+      const result = await addEmployee({ ...form, weekend_rate: form.employee_type === 'hourly' && Number(form.weekend_rate) > 0 ? Number(form.weekend_rate) : null, night_rate: form.employee_type === 'hourly' && Number(form.night_rate) > 0 ? Number(form.night_rate) : null })
+      let photoNote = ''
+      if (photo?.file && result?.profile?.id) {
+        try { await setAvatar(result.profile.id, photo.file) } catch (e) { photoNote = ` (התמונה לא נשמרה: ${e.message} — אפשר להוסיף אותה מפרופיל העובד)` }
+      }
       setModal(false)
       setForm(defaultForm)
-      setAlert({ title: 'עובד נוסף', message: 'העובד נוסף בהצלחה למערכת' })
+      setPhoto(null)
+      setAlert({ title: 'עובד נוסף', message: 'העובד נוסף בהצלחה למערכת' + photoNote })
     } catch (e) {
       setFormError(e.message || 'שגיאה בהוספת העובד')
     }
@@ -120,7 +126,7 @@ export default function Employees() {
                   {filtered.map(e => (
                     <tr key={e.id} className={`group cursor-pointer transition-colors hover:bg-brand-500/5 ${e.status !== 'active' ? 'opacity-60' : ''}`} onClick={() => navigate(`/employees/${e.id}`)}>
                       <td className="table-td">
-                        <div className="flex items-center gap-2.5"><Avatar name={e.full_name} size="sm" /><span className="font-medium">{e.full_name}</span><ManagerBadge show={e.isManager} /></div>
+                        <div className="flex items-center gap-2.5"><Avatar id={e.id} name={e.full_name} size="sm" /><span className="font-medium">{e.full_name}</span><ManagerBadge show={e.isManager} /></div>
                       </td>
                       <td className="table-td tabular-nums" dir="ltr" style={{ textAlign: 'right' }}>
                         {e.phone || <span className="inline-flex items-center gap-1 text-amber-700 text-xs"><PhoneOff size={12} /> חסר</span>}
@@ -141,7 +147,7 @@ export default function Employees() {
               {filtered.map(e => (
                 <button key={e.id} onClick={() => navigate(`/employees/${e.id}`)}
                   className={`w-full text-right flex items-center gap-3 px-4 py-3.5 active:bg-brand-500/5 ${e.status !== 'active' ? 'opacity-60' : ''}`}>
-                  <Avatar name={e.full_name} size="md" />
+                  <Avatar id={e.id} name={e.full_name} size="md" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <p className="font-medium text-sm truncate">{e.full_name}</p>
@@ -174,6 +180,18 @@ export default function Employees() {
           <div className="mb-4 text-sm text-red-600 bg-red-50 rounded-xl px-4 py-2.5 text-center">{formError}</div>
         )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="sm:col-span-2 flex items-center gap-4">
+            {photo
+              ? <img src={photo.url} alt="" className="w-16 h-16 rounded-full object-cover shadow-sm" />
+              : <div className="w-16 h-16 rounded-full bg-gray-100 border border-dashed border-gray-300 flex items-center justify-center text-gray-400"><Camera size={22} /></div>}
+            <div className="flex flex-col gap-1.5">
+              <label className="btn text-sm cursor-pointer w-fit"><Camera size={14} />{photo ? 'החלף תמונה' : 'הוסף תמונה'}
+                <input type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) setPhoto({ file: f, url: URL.createObjectURL(f) }); e.target.value = '' }} />
+              </label>
+              {photo ? <button type="button" className="text-xs text-red-600 hover:underline w-fit inline-flex items-center gap-1" onClick={() => setPhoto(null)}><X size={12} />הסר תמונה</button>
+                : <span className="text-[11px] text-gray-400">לא חובה · תופיע בכל מקום במקום ראשי התיבות</span>}
+            </div>
+          </div>
           <div><label className="form-label">שם מלא</label><input className="form-control" value={form.full_name} onChange={e => set('full_name', e.target.value)} placeholder="ישראל ישראלי" /></div>
           <div><label className="form-label">אימייל</label><input className="form-control" value={form.email} onChange={e => set('email', e.target.value)} placeholder="israel@example.com" /></div>
           <div><label className="form-label">טלפון</label><input className="form-control" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="050-0000000" /></div>
