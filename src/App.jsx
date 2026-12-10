@@ -88,7 +88,7 @@ function AppRoutes() {
           <Route path="/shifts" element={<ProtectedRoute requiredRole="admin"><Shifts /></ProtectedRoute>} />
           <Route path="/weekly-schedule" element={<ProtectedRoute requiredRole="admin"><WeeklySchedule /></ProtectedRoute>} />
           <Route path="/bonuses" element={<ProtectedRoute requiredRole="admin"><Bonuses /></ProtectedRoute>} />
-          <Route path="/contacts" element={<ProtectedRoute requiredRole="admin"><Contacts /></ProtectedRoute>} />
+          <Route path="/contacts" element={<ProtectedRoute><Contacts /></ProtectedRoute>} />
           <Route path="/advances" element={<ProtectedRoute requiredRole="admin"><Advances /></ProtectedRoute>} />
           <Route path="/reports" element={<ProtectedRoute requiredRole="admin"><Reports /></ProtectedRoute>} />
           <Route path="/messages" element={<ProtectedRoute requiredRole="admin"><WhatsApp /></ProtectedRoute>} />

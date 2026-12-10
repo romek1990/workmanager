@@ -41,6 +41,7 @@ const userNav = [
   { to: '/schedule', label: 'סידור עבודה', icon: CalendarRange },
   { to: '/form-101', label: 'טופס 101', icon: FileText },
   { to: '/my-payslips', label: 'תלושי שכר', icon: Wallet },
+  { to: '/contacts', label: 'אנשי קשר', icon: Contact },
 ]
 
 export default function Sidebar() {

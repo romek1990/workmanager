@@ -464,4 +464,13 @@ export default {
   'נשלחו כבר בקשות רבות — נסה שוב בעוד כמה דקות': 'Too many requests — try again in a few minutes',
   'הקישור לאיפוס נשלח': 'Reset link sent',
   'אם הכתובת {email} רשומה במערכת, יגיע אליה מייל עם קישור להגדרת סיסמא חדשה. כדאי לבדוק גם בתיקיית הספאם.': 'If {email} is registered in the system, it will receive an email with a link to set a new password. Check your spam folder too.',
+  // ── contacts ──
+  'אנשי קשר': 'Contacts',
+  'כל העובדים והמנהלים — לחיצה על הטלפון מחייגת, על הוואטסאפ פותחת שיחה': 'All employees and managers — tap a number to call, or WhatsApp to message',
+  'הכול': 'All',
+  'עובדים': 'Employees',
+  'מנהלים': 'Managers',
+  'חיפוש לפי שם או טלפון...': 'Search by name or phone...',
+  'אין טלפון': 'No phone',
+  'לא נמצאו אנשי קשר': 'No contacts found',
 }

@@ -59,6 +59,7 @@ export function AppProvider({ children }) {
   const [payRules, setPayRulesState] = useState({ threshold: 40, premium: 2 })
   const [systemLocked, setSystemLocked] = useState(false) // super admin's kill switch
   const [managers, setManagers] = useState([]) // every manager except the super admin
+  const [directory, setDirectory] = useState([]) // employees' view of the staff contacts (name, phone, photo)
   const hourlyManagers = managers.filter(m => m.tracks_hours) // managers who report hours like employees
   const isManager = id => !!id && managers.some(m => m.id === id)
   const [notifications, setNotifications] = useState([])
@@ -357,6 +358,8 @@ export function AppProvider({ children }) {
       if (wkly.data) setWeeklySchedule(wkly.data)
       if (notes.data) setDayNotes(notes.data)
       if (profile.data) setEmployees([profile.data])
+      const { data: dir } = await supabase.rpc('staff_directory')
+      if (dir) setDirectory(dir.map(d => ({ ...d, isManager: d.is_manager, status: 'active' })))
     }
   }
 
@@ -417,7 +420,7 @@ export function AppProvider({ children }) {
   // ── staff photos ──
   // signed URLs for every known avatar_path, published to <Avatar> (by id and by name)
   useEffect(() => {
-    const people = [...employees, ...managers, ...(currentUser ? [currentUser] : [])]
+    const people = [...directory, ...employees, ...managers, ...(currentUser ? [currentUser] : [])]
     const withPhoto = people.filter(p => p.avatar_path)
     if (!withPhoto.length) { setAvatarDirectory({ byId: {}, byName: {} }); return }
     let cancelled = false
@@ -436,7 +439,7 @@ export function AppProvider({ children }) {
       setAvatarDirectory({ byId, byName })
     })()
     return () => { cancelled = true }
-  }, [employees, managers, currentUser])
+  }, [directory, employees, managers, currentUser])
 
   // resize to max 1200px JPEG (sharp enough to view full-screen), upload, and save on the profile (file = null removes the photo)
   async function setAvatar(personId, file) {
@@ -674,6 +677,7 @@ export function AppProvider({ children }) {
   return (
     <AppContext.Provider value={{
       setAvatar,
+      directory,
       employees, shifts, bonuses, weeklySchedule, dayNotes,
       notifications, unreadCount, scheduleVersion,
       currentUser, currentRole, currentUserEmail,
